@@ -1,0 +1,166 @@
+import pygame
+import random
+import sys
+
+# 初始化
+pygame.init()
+
+# 屏幕设置
+CELL_SIZE = 30
+COLS, ROWS = 10, 20
+WIDTH, HEIGHT = COLS * CELL_SIZE, ROWS * CELL_SIZE
+screen = pygame.display.set_mode((WIDTH, HEIGHT))
+pygame.display.set_caption("俄罗斯方块")
+
+# 颜色
+BLACK = (0, 0, 0)
+GRAY = (128, 128, 128)
+WHITE = (255, 255, 255)
+COLORS = [
+    (0, 255, 255),  # I
+    (0, 0, 255),    # J
+    (255, 165, 0),  # L
+    (255, 255, 0),  # O
+    (0, 255, 0),    # S
+    (255, 0, 0),    # Z
+    (128, 0, 128)   # T
+]
+
+# 方块形状
+SHAPES = [
+    [[1, 1, 1, 1]],                 # I
+    [[1, 0, 0], [1, 1, 1]],         # J
+    [[0, 0, 1], [1, 1, 1]],         # L
+    [[1, 1], [1, 1]],               # O
+    [[0, 1, 1], [1, 1, 0]],         # S
+    [[1, 1, 0], [0, 1, 1]],         # Z
+    [[0, 1, 0], [1, 1, 1]]          # T
+]
+
+# 方块类
+class Piece:
+    def __init__(self, x, y, shape):
+        self.x, self.y = x, y
+        self.shape = shape
+        self.color = random.choice(COLORS)
+
+    def rotate(self):
+        self.shape = [list(row) for row in zip(*self.shape[::-1])]
+
+# 棋盘
+grid = [[BLACK for _ in range(COLS)] for _ in range(ROWS)]
+
+# 检查位置是否合法
+def valid(piece, dx=0, dy=0):
+    for r, row in enumerate(piece.shape):
+        for c, cell in enumerate(row):
+            if cell:
+                new_x = piece.x + c + dx
+                new_y = piece.y + r + dy
+                if new_x < 0 or new_x >= COLS or new_y >= ROWS:
+                    return False
+                if new_y >= 0 and grid[new_y][new_x] != BLACK:
+                    return False
+    return True
+
+# 固定方块
+def lock_piece(piece):
+    for r, row in enumerate(piece.shape):
+        for c, cell in enumerate(row):
+            if cell:
+                grid[piece.y + r][piece.x + c] = piece.color
+
+# 消除整行
+def clear_lines():
+    global grid
+    cleared = 0
+    new_grid = [row for row in grid if any(cell == BLACK for cell in row)]
+    cleared = ROWS - len(new_grid)
+    for _ in range(cleared):
+        new_grid.insert(0, [BLACK for _ in range(COLS)])
+    grid = new_grid
+    return cleared
+
+# 绘制棋盘
+def draw_grid():
+    for y in range(ROWS):
+        for x in range(COLS):
+            pygame.draw.rect(screen, grid[y][x], (x*CELL_SIZE, y*CELL_SIZE, CELL_SIZE, CELL_SIZE))
+            pygame.draw.rect(screen, GRAY, (x*CELL_SIZE, y*CELL_SIZE, CELL_SIZE, CELL_SIZE), 1)
+
+# 绘制方块
+def draw_piece(piece):
+    for r, row in enumerate(piece.shape):
+        for c, cell in enumerate(row):
+            if cell:
+                pygame.draw.rect(screen, piece.color,
+                                 ((piece.x + c)*CELL_SIZE, (piece.y + r)*CELL_SIZE, CELL_SIZE, CELL_SIZE))
+                pygame.draw.rect(screen, WHITE,
+                                 ((piece.x + c)*CELL_SIZE, (piece.y + r)*CELL_SIZE, CELL_SIZE, CELL_SIZE), 1)
+
+# 游戏循环
+clock = pygame.time.Clock()
+fall_time = 0
+fall_speed = 500  # 毫秒
+score = 0
+font = pygame.font.SysFont("arial", 24)
+
+current_piece = Piece(COLS // 2 - 2, 0, random.choice(SHAPES))
+
+def new_piece():
+    return Piece(COLS // 2 - 2, 0, random.choice(SHAPES))
+
+running = True
+last_fall = pygame.time.get_ticks()
+
+while running:
+    screen.fill(BLACK)
+
+    # 事件处理
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
+            pygame.quit()
+            sys.exit()
+
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_LEFT and valid(current_piece, dx=-1):
+                current_piece.x -= 1
+            elif event.key == pygame.K_RIGHT and valid(current_piece, dx=1):
+                current_piece.x += 1
+            elif event.key == pygame.K_DOWN and valid(current_piece, dy=1):
+                current_piece.y += 1
+            elif event.key == pygame.K_UP:
+                old_shape = current_piece.shape
+                current_piece.rotate()
+                if not valid(current_piece):
+                    current_piece.shape = old_shape
+
+    # 自动下落
+    now = pygame.time.get_ticks()
+    if now - last_fall > fall_speed:
+        if valid(current_piece, dy=1):
+            current_piece.y += 1
+        else:
+            lock_piece(current_piece)
+            score += clear_lines() * 100
+            current_piece = new_piece()
+            if not valid(current_piece):
+                # 游戏结束
+                screen.fill(BLACK)
+                msg = font.render("游戏结束！得分: " + str(score), True, WHITE)
+                screen.blit(msg, (WIDTH // 2 - msg.get_width() // 2, HEIGHT // 2))
+                pygame.display.flip()
+                pygame.time.wait(3000)
+                pygame.quit()
+                sys.exit()
+        last_fall = now
+
+    # 绘制
+    draw_grid()
+    draw_piece(current_piece)
+    score_text = font.render("得分: " + str(score), True, WHITE)
+    screen.blit(score_text, (10, 10))
+
+    pygame.display.flip()
+    clock.tick(30)
+
